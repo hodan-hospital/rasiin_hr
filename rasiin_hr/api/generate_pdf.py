@@ -1,6 +1,5 @@
 from frappe.utils.pdf import get_pdf
 from frappe.utils import get_site_path, get_formatted_email, get_url
-from frappe.utils.file_manager import download_file
 import frappe
 @frappe.whitelist()
 def   generate_pdf():
