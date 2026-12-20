@@ -4,3 +4,5 @@ rasiin_hr.patches.create_intervention_radiology_report
 rasiin_hr.patches.seed_intervention_radiology_rule
 rasiin_hr.patches.create_anesthesia_report
 rasiin_hr.patches.seed_anesthesia_rule
+rasiin_hr.patches.create_garas_admissions_report
+rasiin_hr.patches.seed_garas_admissions_rule
