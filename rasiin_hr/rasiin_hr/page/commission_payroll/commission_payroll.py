@@ -967,25 +967,30 @@ def export_excel(sheet):
 		write(ws, _("Dr Garas - commission rows"),
 			[_("Source"), _("Calculation"), _("System amount"), _("Adjustment"), _("Final amount"), _("Status"), _("Remark")],
 			rows, 3, _("Total"), [34, 52, 16, 14, 16, 14, 30], skip_total=(6,))
-		report = "Garas Admissions Report"
-		if frappe.db.exists("Report", report):
+		money_names = ("Billed", "Discount", "Paid Amount", "After 25%", "Commission - 10%")
+		hint_row = ws.max_row + 1
+		ws.append([])
+
+		def add_table(report, title):
+			"""The report's rows below what is already on the sheet, with a SUM row."""
 			result = run_query_report(report, {"from_date": str(doc.from_date), "to_date": str(doc.to_date), "status": ""})
 			columns = [c["label"] for c in result["columns"]]
 			keys = [c["fieldname"] for c in result["columns"]]
 			lines = [[row.get(k) for k in keys] for row in result["result"] if isinstance(row, dict)]
 			ws.append([])
-			ws.append([_("Patients admitted by Dr Garas - invoice lines")])
-			ws.cell(ws.max_row, 1).font = Font(bold=True, size=12, color=dark)
+			ws.append([title])
+			start = ws.max_row
+			ws.cell(start, 1).font = Font(bold=True, size=12, color=dark)
 			ws.append(columns)
 			header = ws.max_row
 			for cell in ws[header]:
 				cell.font = Font(bold=True, color="FFFFFF")
 				cell.fill = PatternFill("solid", fgColor=dark)
-			money_cols = [i for i, c in enumerate(columns, 1) if c in ("Billed", "Discount", "Paid Amount", "After 25%", "Commission - 10%")]
 			first = header + 1
 			for line in lines:
-				ws.append([v.strftime("%d-%m-%Y") if hasattr(v, "strftime") else v for v in line])
+				ws.append([v.strftime("%d-%m-%Y %H:%M") if hasattr(v, "hour") else v.strftime("%d-%m-%Y") if hasattr(v, "strftime") else v for v in line])
 			last = ws.max_row
+			money_cols = [i for i, c in enumerate(columns, 1) if c in money_names]
 			if lines:
 				total = [_("Total")] + [None] * (len(columns) - 1)
 				for i in money_cols:
@@ -998,8 +1003,17 @@ def export_excel(sheet):
 			for i in money_cols:
 				for r in range(first, ws.max_row + 1):
 					ws.cell(r, i).number_format = money
-			for i, width in enumerate([34, 52, 16, 14, 16, 14, 30, 14, 14, 14, 14, 16, 22], 1):
-				ws.column_dimensions[get_column_letter(i)].width = max(ws.column_dimensions[get_column_letter(i)].width or 0, width)
+			return start
+
+		starts = []
+		if frappe.db.exists("Report", "Garas Admissions Report"):
+			starts.append((_("Invoice lines"), add_table("Garas Admissions Report", _("Patients admitted by Dr Garas - invoice lines"))))
+		if frappe.db.exists("Report", "Garas Patients Report"):
+			starts.append((_("One row per patient"), add_table("Garas Patients Report", _("Patients admitted by Dr Garas - one row per patient"))))
+		ws.cell(hint_row, 1).value = "  |  ".join("{0}: row {1}".format(name, row) for name, row in starts)
+		ws.cell(hint_row, 1).font = Font(italic=True, color="6F7A81")
+		for i, width in enumerate([34, 52, 16, 14, 16, 14, 30, 18, 14, 14, 14, 16, 22, 14, 14, 14, 14, 14, 16], 1):
+			ws.column_dimensions[get_column_letter(i)].width = max(ws.column_dimensions[get_column_letter(i)].width or 0, width)
 
 	# 7. change history
 	history = get_history(sheet)["entries"]
