@@ -996,7 +996,38 @@ def export_excel(sheet):
 		rows, 5, _("Section total"), [16, 36, 34, 46, 16, 14, 16] + ([24, 14] if has_prev else []) + [34, 34],
 		skip_total=(last_col,) if has_prev else ())
 
-	# 5. who gets what from a split record
+	# 5. what each doctor's system amount is made of, item group by item group
+	rows = []
+	for row in sorted(doc.doctor_commissions, key=lambda r: (cint(r.excluded), -flt(r.final_amount))):
+		if cint(row.excluded) or not row.breakdown:
+			continue
+		for part in sorted(frappe.parse_json(row.breakdown), key=lambda x: -flt(x.get("net_commission"))):
+			rows.append([row.practitioner, part.get("item_group") or "", flt(part.get("gross_sales")), flt(part.get("expense_percent")),
+				flt(part.get("net_sales")), flt(part.get("commission_percent")), flt(part.get("net_commission"))])
+	if rows:
+		write(book.create_sheet("Doctor breakdown"), _("What each doctor's system amount is made of"),
+			[_("Doctor"), _("Item group"), _("Gross sales"), _("Expense %"), _("Net sales"), _("Commission %"), _("Net commission")],
+			rows, 3, _("Total"), [44, 22, 16, 12, 16, 14, 16], skip_total=(4, 6))
+
+	# 6. the rules behind Section 2 and the shares, as they stood at the end of the period
+	rule_rows = []
+	for rule in frappe.get_all("Doctor Commission Rule", filters={"enabled": 1},
+			fields=["title", "employee", "employee_name", "source_type", "report", "value_column", "item_group", "aggregate", "deduction_percent", "rate_percent", "amount_per_row", "fixed_amount", "valid_from", "valid_to"],
+			order_by="title"):
+		if (rule.valid_from and rule.valid_from > doc.to_date) or (rule.valid_to and rule.valid_to < doc.to_date):
+			continue
+		basis = rule.report or rule.item_group or ""
+		if rule.value_column:
+			basis = "{0} - {1}".format(basis, rule.value_column)
+		rule_rows.append([rule.title, rule.employee or "", rule.employee_name or "", rule.source_type or "", basis,
+			rule.aggregate or "", flt(rule.deduction_percent), flt(rule.rate_percent), flt(rule.amount_per_row) or flt(rule.fixed_amount) or None,
+			date(rule.valid_from) if rule.valid_from else "", date(rule.valid_to) if rule.valid_to else ""])
+	if rule_rows:
+		write(book.create_sheet("Rules"), _("Commission rules in force at the end of the period"),
+			[_("Rule"), _("Employee"), _("Name"), _("Source"), _("Based on"), _("Calculation"), _("Deduction %"), _("Rate %"), _("Amount"), _("Valid from"), _("Valid to")],
+			rule_rows, 7, None, [46, 16, 32, 16, 44, 18, 12, 10, 12, 12, 12])
+
+	# 7. who gets what from a split record
 	rows = []
 	for row in sorted(doc.doctor_commissions, key=lambda r: -flt(r.final_amount)):
 		shares = get_row_shares(row)
@@ -1010,7 +1041,7 @@ def export_excel(sheet):
 			[_("Doctor record"), _("Employee"), _("Name"), _("Share %"), _("Amount"), _("Note")],
 			rows, 4, _("Total"), [46, 16, 38, 12, 16, 34], skip_total=(4,))
 
-	# 6. Dr Garas: his commission rows and every invoice line behind the admissions row
+	# 8. Dr Garas: his commission rows and every invoice line behind the admissions row
 	garas = "HR-EMP-00635"
 	garas_rows = [r for r in doc.other_commissions if r.employee == garas and not cint(r.excluded)]
 	if garas_rows:
@@ -1024,6 +1055,8 @@ def export_excel(sheet):
 		money_names = ("Billed", "Discount", "Paid Amount", "After 25%", "Commission - 10%")
 		hint_row = ws.max_row + 1
 		ws.append([])
+		ws.append([_("Left out of both tables: invoices and admissions with a Sales Partner (except Dr Garas's own entry), patients brought by the Ilaashaqeyso team (referral created by the mobile app user), Drug and Oxygen lines, unpaid invoices.")])
+		ws.cell(ws.max_row, 1).font = Font(italic=True, color="6F7A81")
 
 		def add_table(report, title):
 			"""The report's rows below what is already on the sheet, with a SUM row."""
@@ -1074,12 +1107,19 @@ def export_excel(sheet):
 		for i, width in enumerate([34, 52, 16, 14, 16, 14, 30, 18, 14, 14, 14, 16, 22, 14, 14, 14, 14, 14, 16], 1):
 			ws.column_dimensions[get_column_letter(i)].width = max(ws.column_dimensions[get_column_letter(i)].width or 0, width)
 
-	# 7. change history
+	# 9. change history
 	history = get_history(sheet)["entries"]
 	rows = [[date(str(h.creation)[:10]), str(h.creation)[11:16], h.user, h.section or "", h.subject or "", h.action, h.old_value or "", h.new_value or ""] for h in history]
 	write(book.create_sheet("Change history"), _("Change history"),
 		[_("Date"), _("Time"), _("Who"), _("Section"), _("Row"), _("Change"), _("Before"), _("After")],
 		rows, 99, None, [12, 8, 26, 12, 44, 26, 44, 44])
+
+	for sheet_ws in book.worksheets:
+		sheet_ws.page_setup.orientation = "landscape"
+		sheet_ws.page_setup.fitToWidth = 1
+		sheet_ws.page_setup.fitToHeight = 0
+		sheet_ws.sheet_properties.pageSetUpPr.fitToPage = True
+		sheet_ws.print_title_rows = "4:4" if sheet_ws.title != "Summary" else None
 
 	output = BytesIO()
 	book.save(output)
