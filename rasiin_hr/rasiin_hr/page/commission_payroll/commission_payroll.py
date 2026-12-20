@@ -742,6 +742,48 @@ def restore_row(sheet, table, row):
 	return serialize(doc)
 
 
+GARAS_PATIENTS_QUERY = """
+SELECT
+    si.patient AS "PID:Data:120",
+    MAX(si.patient_name) AS "Patient Name:Data:220",
+    MAX(ir.age) AS "Age:Data:70",
+    MAX(ir.gender) AS "Gender:Data:80",
+    MAX(ir.mobile) AS "Mobile:Data:120",
+    IF(SUM(ir.status = 'Admitted') > 0, 'Admitted', MAX(ir.status)) AS "Status:Data:110",
+    MIN(ir.admitted_datetime) AS "Admitted On:Datetime:150",
+    MAX(ir.discharge_datetime) AS "Discharged On:Datetime:150",
+    MAX(ir.ward) AS "Ward:Data:120",
+    MAX(ir.bed) AS "Bed:Data:120",
+    MAX(ir.type) AS "Admission Type:Data:130",
+    MAX(ir.diagnose) AS "Diagnosis:Data:220",
+    COUNT(DISTINCT si.name) AS "Invoices:Int:80",
+    COUNT(*) AS "Lines:Int:70",
+    ROUND(SUM(sii.amount), 2) AS "Billed:Currency:100",
+    ROUND(SUM(sii.amount - sii.net_amount), 2) AS "Discount:Currency:100",
+    ROUND(SUM(sii.net_amount), 2) AS "Paid Amount:Currency:120",
+    ROUND(SUM(sii.net_amount) * 0.75, 2) AS "After 25%%:Currency:120",
+    ROUND(SUM(sii.net_amount) * 0.75 * 0.10, 2) AS "Commission - 10%%:Currency:150"
+FROM `tabSales Invoice` si
+INNER JOIN `tabInpatient Record` ir
+    ON ir.name = si.inpatient_record
+    AND ir.owner = 'drgaras14@gmail.com'
+INNER JOIN `tabSales Invoice Item` sii
+    ON sii.parent = si.name
+WHERE
+    si.docstatus = 1
+    AND si.posting_date BETWEEN %(from_date)s AND %(to_date)s
+    AND (si.is_return = 1 OR si.outstanding_amount <= 0.005)
+    AND (si.sales_partner IS NULL OR si.sales_partner = '')
+    AND (IFNULL(%(status)s, '') = '' OR ir.status = %(status)s)
+    AND sii.item_group NOT IN ('Drug', 'Oxygen')
+    AND sii.net_amount <> 0
+GROUP BY
+    si.patient
+ORDER BY
+    SUM(sii.net_amount) DESC;
+"""
+
+
 @frappe.whitelist()
 def export_excel(sheet):
 	"""Download the period as an Excel workbook: a summary, payable per person, each section
@@ -973,10 +1015,16 @@ def export_excel(sheet):
 
 		def add_table(report, title):
 			"""The report's rows below what is already on the sheet, with a SUM row."""
-			result = run_query_report(report, {"from_date": str(doc.from_date), "to_date": str(doc.to_date), "status": ""})
-			columns = [c["label"] for c in result["columns"]]
-			keys = [c["fieldname"] for c in result["columns"]]
-			lines = [[row.get(k) for k in keys] for row in result["result"] if isinstance(row, dict)]
+			filters = {"from_date": str(doc.from_date), "to_date": str(doc.to_date), "status": ""}
+			if report == "patients":
+				data = frappe.db.sql(GARAS_PATIENTS_QUERY, filters, as_list=True)
+				columns = [c[0].split(":")[0] for c in frappe.db._cursor.description]
+			if report != "patients":
+				result = run_query_report(report, filters)
+				columns = [c["label"] for c in result["columns"]]
+				keys = [c["fieldname"] for c in result["columns"]]
+				data = [[row.get(k) for k in keys] for row in result["result"] if isinstance(row, dict)]
+			lines = data
 			ws.append([])
 			ws.append([title])
 			start = ws.max_row
@@ -1008,8 +1056,7 @@ def export_excel(sheet):
 		starts = []
 		if frappe.db.exists("Report", "Garas Admissions Report"):
 			starts.append((_("Invoice lines"), add_table("Garas Admissions Report", _("Patients admitted by Dr Garas - invoice lines"))))
-		if frappe.db.exists("Report", "Garas Patients Report"):
-			starts.append((_("One row per patient"), add_table("Garas Patients Report", _("Patients admitted by Dr Garas - one row per patient"))))
+		starts.append((_("One row per patient"), add_table("patients", _("Patients admitted by Dr Garas - one row per patient"))))
 		ws.cell(hint_row, 1).value = "  |  ".join("{0}: row {1}".format(name, row) for name, row in starts)
 		ws.cell(hint_row, 1).font = Font(italic=True, color="6F7A81")
 		for i, width in enumerate([34, 52, 16, 14, 16, 14, 30, 18, 14, 14, 14, 16, 22, 14, 14, 14, 14, 14, 16], 1):
