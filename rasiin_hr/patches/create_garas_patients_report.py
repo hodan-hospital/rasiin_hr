@@ -49,6 +49,12 @@ WHERE
         AND sp.docstatus = 1
         AND sp.sales_partner IS NOT NULL AND sp.sales_partner <> ''
     )
+    AND NOT EXISTS (
+        SELECT 1 FROM `tabPatient Referral` pr
+        WHERE pr.owner = 'mobileapp@gmail.com'
+        AND pr.docstatus < 2
+        AND (pr.name = ir.patient_referral OR pr.inpatient_record = ir.name)
+    )
     AND (IFNULL(%(status)s, '') IN ('', 'All') OR ir.status = %(status)s)
     AND sii.item_group NOT IN ('Drug', 'Oxygen')
     AND sii.net_amount <> 0

@@ -1,7 +1,7 @@
 """Garas Admissions Report: what patients admitted by Dr Garas paid, for every item group.
 
 A patient counts as admitted by Dr Garas when the Inpatient Record was created from his user
-(drgaras14@gmail.com). Invoices that carry a Sales Partner (the ambulance agents) are left out, and so is every patient whose admission has any invoice with a Sales Partner,
+(drgaras14@gmail.com). Invoices that carry a Sales Partner (the ambulance agents) are left out, and so is every patient whose admission has any invoice with a Sales Partner, and every patient brought by the Ilaashaqeyso team (the admission has a Patient Referral created by the mobile app user),
 and so are the Drug and Oxygen item groups, which earn him nothing. The Status column is the patient's admission status (Admitted, Discharged ...). One row per sold line, only
 for fully paid invoices (and returns, as negative rows). The commission rule reads the Paid
 Amount column, so a later change of rate is made in the rule, not here.
@@ -44,6 +44,12 @@ WHERE
         WHERE sp.inpatient_record = si.inpatient_record
         AND sp.docstatus = 1
         AND sp.sales_partner IS NOT NULL AND sp.sales_partner <> ''
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM `tabPatient Referral` pr
+        WHERE pr.owner = 'mobileapp@gmail.com'
+        AND pr.docstatus < 2
+        AND (pr.name = ir.patient_referral OR pr.inpatient_record = ir.name)
     )
     AND (IFNULL(%(status)s, '') IN ('', 'All') OR ir.status = %(status)s)
     AND sii.item_group NOT IN ('Drug', 'Oxygen')
