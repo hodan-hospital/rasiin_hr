@@ -774,6 +774,12 @@ WHERE
     AND si.posting_date BETWEEN %(from_date)s AND %(to_date)s
     AND (si.is_return = 1 OR si.outstanding_amount <= 0.005)
     AND (si.sales_partner IS NULL OR si.sales_partner = '')
+    AND NOT EXISTS (
+        SELECT 1 FROM `tabSales Invoice` sp
+        WHERE sp.inpatient_record = si.inpatient_record
+        AND sp.docstatus = 1
+        AND sp.sales_partner IS NOT NULL AND sp.sales_partner <> ''
+    )
     AND (IFNULL(%(status)s, '') = '' OR ir.status = %(status)s)
     AND sii.item_group NOT IN ('Drug', 'Oxygen')
     AND sii.net_amount <> 0
