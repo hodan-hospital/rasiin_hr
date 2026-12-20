@@ -1,7 +1,7 @@
 """Garas Admissions Report: what patients admitted by Dr Garas paid, for every item group.
 
 A patient counts as admitted by Dr Garas when the Inpatient Record was created from his user
-(drgaras14@gmail.com). Invoices that carry a Sales Partner (the ambulance agents) are left out, and so is every patient whose admission has any invoice with a Sales Partner, and every patient brought by the Ilaashaqeyso team (the admission has a Patient Referral created by the mobile app user),
+(drgaras14@gmail.com). Invoices that carry a Sales Partner (the ambulance agents) are left out, except his own partner entry (he is a doctor and an agent at once), and so is every patient whose admission has any invoice with a Sales Partner, and every patient brought by the Ilaashaqeyso team (the admission has a Patient Referral created by the mobile app user),
 and so are the Drug and Oxygen item groups, which earn him nothing. The Status column is the patient's admission status (Admitted, Discharged ...). One row per sold line, only
 for fully paid invoices (and returns, as negative rows). The commission rule reads the Paid
 Amount column, so a later change of rate is made in the rule, not here.
@@ -38,12 +38,12 @@ WHERE
     si.docstatus = 1
     AND si.posting_date BETWEEN %(from_date)s AND %(to_date)s
     AND (si.is_return = 1 OR si.outstanding_amount <= 0.005)
-    AND (si.sales_partner IS NULL OR si.sales_partner = '')
+    AND (si.sales_partner IS NULL OR si.sales_partner IN ('', 'Dr Ibrahim Garas'))
     AND NOT EXISTS (
         SELECT 1 FROM `tabSales Invoice` sp
         WHERE sp.inpatient_record = si.inpatient_record
         AND sp.docstatus = 1
-        AND sp.sales_partner IS NOT NULL AND sp.sales_partner <> ''
+        AND sp.sales_partner IS NOT NULL AND sp.sales_partner NOT IN ('', 'Dr Ibrahim Garas')
     )
     AND NOT EXISTS (
         SELECT 1 FROM `tabPatient Referral` pr
