@@ -39,6 +39,7 @@ WHERE
     AND si.posting_date BETWEEN %(from_date)s AND %(to_date)s
     AND (si.is_return = 1 OR si.outstanding_amount <= 0.005)
     AND (si.sales_partner IS NULL OR si.sales_partner = '')
+    AND (IFNULL(%(status)s, '') = '' OR ir.status = %(status)s)
     AND sii.item_group NOT IN ('Drug', 'Oxygen')
     AND sii.net_amount <> 0
 ORDER BY
@@ -66,6 +67,8 @@ def execute():
 	if not report.get("filters"):
 		for label, fieldname in (("From Date", "from_date"), ("To Date", "to_date")):
 			report.append("filters", {"label": label, "fieldname": fieldname, "fieldtype": "Date", "mandatory": 1})
+	if not any(row.fieldname == "status" for row in report.get("filters")):
+		report.append("filters", {"label": "Status", "fieldname": "status", "fieldtype": "Select", "options": "\nAdmitted\nDischarged", "mandatory": 0})
 	have = {row.role for row in report.get("roles")}
 	for role in ROLES:
 		if role not in have and frappe.db.exists("Role", role):

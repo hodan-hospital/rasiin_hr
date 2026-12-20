@@ -785,6 +785,9 @@ def run_report(report_name, from_date, to_date, company):
 	"""Run a Query or Script report and return rows as dicts keyed by lower-case column label."""
 	report = frappe.get_doc("Report", report_name)
 	filters = {"from_date": cstr(from_date), "to_date": cstr(to_date), "company": company}
+	# any other filter the report offers (a status box, say) is left empty: no narrowing
+	for extra in report.get("filters") or []:
+		filters.setdefault(extra.fieldname, "")
 
 	if report.report_type == "Query Report":
 		columns, result = report.execute_query_report(filters)

@@ -969,7 +969,7 @@ def export_excel(sheet):
 			rows, 3, _("Total"), [34, 52, 16, 14, 16, 14, 30], skip_total=(6,))
 		report = "Garas Admissions Report"
 		if frappe.db.exists("Report", report):
-			result = run_query_report(report, {"from_date": str(doc.from_date), "to_date": str(doc.to_date)})
+			result = run_query_report(report, {"from_date": str(doc.from_date), "to_date": str(doc.to_date), "status": ""})
 			columns = [c["label"] for c in result["columns"]]
 			keys = [c["fieldname"] for c in result["columns"]]
 			lines = [[row.get(k) for k in keys] for row in result["result"] if isinstance(row, dict)]
