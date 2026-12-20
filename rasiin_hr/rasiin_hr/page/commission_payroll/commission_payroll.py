@@ -956,7 +956,52 @@ def export_excel(sheet):
 			[_("Doctor record"), _("Employee"), _("Name"), _("Share %"), _("Amount"), _("Note")],
 			rows, 4, _("Total"), [46, 16, 38, 12, 16, 34], skip_total=(4,))
 
-	# 6. change history
+	# 6. Dr Garas: his commission rows and every invoice line behind the admissions row
+	garas = "HR-EMP-00635"
+	garas_rows = [r for r in doc.other_commissions if r.employee == garas and not cint(r.excluded)]
+	if garas_rows:
+		from frappe.desk.query_report import run as run_query_report
+
+		rows = [[r.source or "", r.calculation or "", flt(r.system_amount), 0 if cint(r.excluded) else flt(r.adjustment), paid(r), state(r), r.remark or ""] for r in garas_rows]
+		ws = book.create_sheet("Dr Garas")
+		write(ws, _("Dr Garas - commission rows"),
+			[_("Source"), _("Calculation"), _("System amount"), _("Adjustment"), _("Final amount"), _("Status"), _("Remark")],
+			rows, 3, _("Total"), [34, 52, 16, 14, 16, 14, 30], skip_total=(6,))
+		report = "Garas Admissions Report"
+		if frappe.db.exists("Report", report):
+			result = run_query_report(report, {"from_date": str(doc.from_date), "to_date": str(doc.to_date)})
+			columns = [c["label"] for c in result["columns"]]
+			keys = [c["fieldname"] for c in result["columns"]]
+			lines = [[row.get(k) for k in keys] for row in result["result"] if isinstance(row, dict)]
+			ws.append([])
+			ws.append([_("Patients admitted by Dr Garas - invoice lines")])
+			ws.cell(ws.max_row, 1).font = Font(bold=True, size=12, color=dark)
+			ws.append(columns)
+			header = ws.max_row
+			for cell in ws[header]:
+				cell.font = Font(bold=True, color="FFFFFF")
+				cell.fill = PatternFill("solid", fgColor=dark)
+			money_cols = [i for i, c in enumerate(columns, 1) if c in ("Billed", "Discount", "Paid Amount", "After 25%", "Commission - 10%")]
+			first = header + 1
+			for line in lines:
+				ws.append([v.strftime("%d-%m-%Y") if hasattr(v, "strftime") else v for v in line])
+			last = ws.max_row
+			if lines:
+				total = [_("Total")] + [None] * (len(columns) - 1)
+				for i in money_cols:
+					letter = get_column_letter(i)
+					total[i - 1] = "=SUM({0}{1}:{0}{2})".format(letter, first, last)
+				ws.append(total)
+				for cell in ws[ws.max_row]:
+					cell.font = Font(bold=True)
+					cell.fill = PatternFill("solid", fgColor=light)
+			for i in money_cols:
+				for r in range(first, ws.max_row + 1):
+					ws.cell(r, i).number_format = money
+			for i, width in enumerate([34, 52, 16, 14, 16, 14, 30, 14, 14, 14, 14, 16, 22], 1):
+				ws.column_dimensions[get_column_letter(i)].width = max(ws.column_dimensions[get_column_letter(i)].width or 0, width)
+
+	# 7. change history
 	history = get_history(sheet)["entries"]
 	rows = [[date(str(h.creation)[:10]), str(h.creation)[11:16], h.user, h.section or "", h.subject or "", h.action, h.old_value or "", h.new_value or ""] for h in history]
 	write(book.create_sheet("Change history"), _("Change history"),

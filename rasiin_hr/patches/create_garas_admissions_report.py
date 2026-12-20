@@ -2,7 +2,7 @@
 
 A patient counts as admitted by Dr Garas when the Inpatient Record was created from his user
 (drgaras14@gmail.com). Invoices that carry a Sales Partner (the ambulance agents) are left out,
-and so are the Drug and Oxygen item groups, which earn him nothing. One row per sold line, only
+and so are the Drug and Oxygen item groups, which earn him nothing. The Status column is the patient's admission status (Admitted, Discharged ...). One row per sold line, only
 for fully paid invoices (and returns, as negative rows). The commission rule reads the Paid
 Amount column, so a later change of rate is made in the rule, not here.
 """
@@ -18,6 +18,7 @@ SELECT
     si.posting_date AS "Date:Date:100",
     si.patient AS "PID:Data:120",
     si.patient_name AS "Patient Name:Data:220",
+    ir.status AS "Status:Data:110",
     si.ref_practitioner AS "Consultant:Data:220",
     sii.item_group AS "Item Group:Data:150",
     sii.item_name AS "Item Name:Data:330",
