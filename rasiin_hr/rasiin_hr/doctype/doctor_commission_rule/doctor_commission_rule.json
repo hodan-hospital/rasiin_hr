@@ -1,0 +1,257 @@
+{
+ "actions": [],
+ "autoname": "DCR-.####",
+ "creation": "2026-12-17 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "enabled",
+  "employee",
+  "employee_name",
+  "cb0",
+  "valid_from",
+  "valid_to",
+  "sb_source",
+  "source_type",
+  "report",
+  "value_column",
+  "item_group",
+  "practitioner",
+  "from_time",
+  "to_time",
+  "time_basis",
+  "cb1",
+  "aggregate",
+  "filter_column",
+  "filter_value",
+  "sb_calc",
+  "deduction_percent",
+  "rate_percent",
+  "cb2",
+  "amount_per_row",
+  "fixed_amount",
+  "sb_note",
+  "notes",
+  "shares"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Pay To (Employee)",
+   "options": "Employee",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb0",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Leave empty for no start limit. Compared with the sheet's To Date.",
+   "fieldname": "valid_from",
+   "fieldtype": "Date",
+   "label": "Valid From"
+  },
+  {
+   "description": "Set this when a rate changes, then create a new rule starting the next day.",
+   "fieldname": "valid_to",
+   "fieldtype": "Date",
+   "label": "Valid To"
+  },
+  {
+   "fieldname": "sb_source",
+   "fieldtype": "Section Break",
+   "label": "Where the figure comes from"
+  },
+  {
+   "default": "Report",
+   "fieldname": "source_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Source",
+   "options": "Report\nItem Group Sales\nShift Consultation Fees\nFixed Amount\nShared Doctor",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.source_type=='Report'",
+   "fieldname": "report",
+   "fieldtype": "Link",
+   "label": "Report",
+   "mandatory_depends_on": "eval:doc.source_type=='Report'",
+   "options": "Report"
+  },
+  {
+   "depends_on": "eval:doc.source_type=='Report' && doc.aggregate=='Sum of Column'",
+   "description": "Column heading in the report to add up, e.g. Net Amount",
+   "fieldname": "value_column",
+   "fieldtype": "Data",
+   "label": "Amount Column"
+  },
+  {
+   "depends_on": "eval:doc.source_type=='Item Group Sales'",
+   "description": "Net invoiced sales of this item group in the period (returns deducted)",
+   "fieldname": "item_group",
+   "fieldtype": "Link",
+   "label": "Item Group",
+   "mandatory_depends_on": "eval:doc.source_type=='Item Group Sales'",
+   "options": "Item Group"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Sum of Column",
+   "depends_on": "eval:doc.source_type=='Report'",
+   "fieldname": "aggregate",
+   "fieldtype": "Select",
+   "label": "Measure",
+   "options": "Sum of Column\nNumber of Rows"
+  },
+  {
+   "depends_on": "eval:doc.source_type=='Report'",
+   "description": "Optional",
+   "fieldname": "filter_column",
+   "fieldtype": "Data",
+   "label": "Only Rows Where Column"
+  },
+  {
+   "depends_on": "eval:doc.source_type=='Report'",
+   "fieldname": "filter_value",
+   "fieldtype": "Data",
+   "label": "Equals"
+  },
+  {
+   "fieldname": "sb_calc",
+   "fieldtype": "Section Break",
+   "label": "How the commission is worked out"
+  },
+  {
+   "description": "e.g. 25 means commission is calculated on 75% of the figure",
+   "fieldname": "deduction_percent",
+   "fieldtype": "Percent",
+   "label": "Deduct % First"
+  },
+  {
+   "description": "Applied to a summed amount",
+   "fieldname": "rate_percent",
+   "fieldtype": "Percent",
+   "label": "Commission %"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.source_type=='Report' && doc.aggregate=='Number of Rows'",
+   "fieldname": "amount_per_row",
+   "fieldtype": "Currency",
+   "label": "Amount Per Row"
+  },
+  {
+   "depends_on": "eval:doc.source_type=='Fixed Amount'",
+   "fieldname": "fixed_amount",
+   "fieldtype": "Currency",
+   "label": "Fixed Amount"
+  },
+  {
+   "fieldname": "sb_note",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "depends_on": "eval:in_list(['Shift Consultation Fees','Shared Doctor'], doc.source_type)",
+   "description": "Paid consultation tickets of this doctor",
+   "fieldname": "practitioner",
+   "fieldtype": "Link",
+   "label": "Doctor",
+   "mandatory_depends_on": "eval:in_list(['Shift Consultation Fees','Shared Doctor'], doc.source_type)",
+   "options": "Healthcare Practitioner"
+  },
+  {
+   "depends_on": "eval:doc.source_type=='Shift Consultation Fees'",
+   "fieldname": "from_time",
+   "fieldtype": "Time",
+   "label": "Shift From",
+   "mandatory_depends_on": "eval:doc.source_type=='Shift Consultation Fees'"
+  },
+  {
+   "depends_on": "eval:doc.source_type=='Shift Consultation Fees'",
+   "fieldname": "to_time",
+   "fieldtype": "Time",
+   "label": "Shift To",
+   "mandatory_depends_on": "eval:doc.source_type=='Shift Consultation Fees'"
+  },
+  {
+   "default": "Ticket issued in the shift and seen that day",
+   "depends_on": "eval:doc.source_type=='Shift Consultation Fees'",
+   "fieldname": "time_basis",
+   "fieldtype": "Select",
+   "label": "Count a Ticket When",
+   "options": "Ticket issued in the shift and seen that day\nDoctor saw the patient in the shift"
+  },
+  {
+   "fieldname": "shares",
+   "fieldtype": "Long Text",
+   "label": "Shares",
+   "hidden": 1,
+   "description": "For a Shared Doctor rule: [{employee, percent}]"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-19 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rasiin Hr",
+ "name": "Doctor Commission Rule",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}
