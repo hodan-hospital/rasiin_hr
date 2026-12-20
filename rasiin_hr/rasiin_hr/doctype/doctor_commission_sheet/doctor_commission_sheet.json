@@ -1,0 +1,289 @@
+{
+ "actions": [],
+ "autoname": "DCS-.YYYY.-.####",
+ "creation": "2026-12-17 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "from_date",
+  "to_date",
+  "cb0",
+  "posting_date",
+  "salary_component",
+  "company",
+  "cb1",
+  "fetch_status",
+  "last_fetched_on",
+  "fetch_error",
+  "fetch_job",
+  "sb_doctors",
+  "doctor_commissions",
+  "sb_doctors_total",
+  "doctors_system_total",
+  "cb2",
+  "doctors_adjustment_total",
+  "cb3",
+  "doctors_final_total",
+  "sb_other",
+  "other_commissions",
+  "sb_other_total",
+  "other_system_total",
+  "cb4",
+  "other_adjustment_total",
+  "cb5",
+  "other_final_total",
+  "sb_total",
+  "total_system_amount",
+  "cb6",
+  "total_adjustment",
+  "cb7",
+  "grand_total",
+  "sb_summary",
+  "summary_html",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "From Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "To Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb0",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Date put on each Additional Salary; must fall inside the payroll period",
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Payroll Date",
+   "reqd": 1
+  },
+  {
+   "default": "Doctor Commission",
+   "fieldname": "salary_component",
+   "fieldtype": "Link",
+   "label": "Salary Component",
+   "options": "Salary Component",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Not Fetched",
+   "fieldname": "fetch_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Figures",
+   "no_copy": 1,
+   "options": "Not Fetched\nFetching\nFetched\nFailed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_fetched_on",
+   "fieldtype": "Datetime",
+   "label": "Last Fetched On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.fetch_status=='Failed'",
+   "fieldname": "fetch_error",
+   "fieldtype": "Small Text",
+   "label": "Fetch Error",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "fetch_job",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Fetch Job",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_doctors",
+   "fieldtype": "Section Break",
+   "label": "1. Doctors Net Commission"
+  },
+  {
+   "fieldname": "doctor_commissions",
+   "fieldtype": "Table",
+   "label": "Doctors",
+   "options": "Doctor Commission Sheet Doctor"
+  },
+  {
+   "fieldname": "sb_doctors_total",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "doctors_system_total",
+   "fieldtype": "Currency",
+   "label": "Doctors: System Total",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "doctors_adjustment_total",
+   "fieldtype": "Currency",
+   "label": "Doctors: Adjustments",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "doctors_final_total",
+   "fieldtype": "Currency",
+   "label": "Doctors: Final",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_other",
+   "fieldtype": "Section Break",
+   "label": "2. Other Commissions"
+  },
+  {
+   "fieldname": "other_commissions",
+   "fieldtype": "Table",
+   "label": "Other Commissions",
+   "options": "Doctor Commission Sheet Other"
+  },
+  {
+   "fieldname": "sb_other_total",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "other_system_total",
+   "fieldtype": "Currency",
+   "label": "Other: System Total",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "other_adjustment_total",
+   "fieldtype": "Currency",
+   "label": "Other: Adjustments",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb5",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "other_final_total",
+   "fieldtype": "Currency",
+   "label": "Other: Final",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_total",
+   "fieldtype": "Section Break",
+   "label": "Total"
+  },
+  {
+   "fieldname": "total_system_amount",
+   "fieldtype": "Currency",
+   "label": "System Total",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb6",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_adjustment",
+   "fieldtype": "Currency",
+   "label": "Total Adjustments",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb7",
+   "fieldtype": "Column Break"
+  },
+  {
+   "bold": 1,
+   "fieldname": "grand_total",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Grand Total Payable",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_summary",
+   "fieldtype": "Section Break",
+   "label": "Payable Per Person"
+  },
+  {
+   "fieldname": "summary_html",
+   "fieldtype": "HTML",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Doctor Commission Sheet",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-17 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rasiin Hr",
+ "name": "Doctor Commission Sheet",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

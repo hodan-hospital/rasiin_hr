@@ -1,0 +1,161 @@
+{
+ "actions": [],
+ "creation": "2026-12-17 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "practitioner",
+  "employee",
+  "employee_name",
+  "commission_percent",
+  "not_in_report",
+  "cb1",
+  "system_amount",
+  "adjustment",
+  "fixed_final",
+  "final_amount",
+  "remark",
+  "excluded",
+  "locked",
+  "breakdown",
+  "prior_system_amount",
+  "split",
+  "split_custom"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "practitioner",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Doctor",
+   "options": "Healthcare Practitioner"
+  },
+  {
+   "columns": 1,
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Employee",
+   "options": "Employee"
+  },
+  {
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "commission_percent",
+   "fieldtype": "Percent",
+   "label": "Commission Rate %",
+   "read_only": 1
+  },
+  {
+   "fieldname": "not_in_report",
+   "fieldtype": "Check",
+   "label": "Not in report this period",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 2,
+   "description": "Copied from the source; never edited by hand",
+   "fieldname": "system_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "System Amount",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "adjustment",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Adjust +/-"
+  },
+  {
+   "columns": 1,
+   "description": "The Final Amount was typed in and is kept when the figures are refreshed",
+   "fieldname": "fixed_final",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Set Amount"
+  },
+  {
+   "columns": 2,
+   "fieldname": "final_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Final Amount"
+  },
+  {
+   "columns": 1,
+   "fieldname": "remark",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Remark"
+  },
+  {
+   "description": "Kept on the sheet for reference but paid nothing",
+   "fieldname": "excluded",
+   "fieldtype": "Check",
+   "label": "Removed From This Period"
+  },
+  {
+   "description": "Pays the system amount; cannot be adjusted until unlocked",
+   "fieldname": "locked",
+   "fieldtype": "Check",
+   "label": "Locked"
+  },
+  {
+   "description": "JSON: the item group lines behind the system amount",
+   "fieldname": "breakdown",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "label": "Item Group Breakdown",
+   "read_only": 1
+  },
+  {
+   "description": "Set when a refresh changed the system amount of a row HR had already adjusted",
+   "fieldname": "prior_system_amount",
+   "fieldtype": "Currency",
+   "hidden": 1,
+   "label": "System Amount When Adjusted",
+   "read_only": 1
+  },
+  {
+   "description": "JSON list of {employee, percent} when this doctor record is shared by several people",
+   "fieldname": "split",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "label": "Split Between Employees",
+   "read_only": 1
+  },
+  {
+   "fieldname": "split_custom",
+   "fieldtype": "Check",
+   "label": "Split differs from the sharing rule",
+   "hidden": 1,
+   "default": "0"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-19 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rasiin Hr",
+ "name": "Doctor Commission Sheet Doctor",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
