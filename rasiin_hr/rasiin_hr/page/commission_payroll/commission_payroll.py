@@ -235,23 +235,7 @@ def serialize(doc):
 	data["previous"] = get_previous(doc)
 	data["compare_options"] = get_compare_options(doc)
 	# people paid last month who are not on this period at all: easy to forget
-	# anyone with a row counts as on the period, even at zero, so adding them clears the reminder
-	on_sheet = {
-		employee
-		for table in TABLES.values()
-		for row in doc.get(table)
-		if not cint(row.excluded)
-		for employee, _percent, _amount in get_row_shares(row)
-	}
-	data["previous"]["missing"] = [
-		{
-			"employee": employee,
-			"employee_name": frappe.db.get_value("Employee", employee, "employee_name") or employee,
-			"amount": amount,
-		}
-		for employee, amount in sorted(data["previous"]["people"].items(), key=lambda item: -item[1])
-		if employee and employee not in on_sheet and flt(amount)
-	]
+	data["previous"]["missing"] = get_missing_people(doc, data["previous"])
 	data["problems"] = doc.get_problems() if doc.docstatus == 0 else []
 	data["additional_salaries"] = (
 		frappe.db.count(
@@ -349,6 +333,22 @@ def set_compare(sheet, choice):
 		frappe.throw(_("That period cannot be compared with."))
 	frappe.cache().hset(COMPARE_KEY, f"{frappe.session.user}:{doc.name}", choice)
 	return serialize(doc)
+
+
+def get_missing_people(doc, previous):
+	"""People paid in the compared period who have no row at all in this one."""
+	on_sheet = {
+		employee
+		for table in TABLES.values()
+		for row in doc.get(table)
+		if not cint(row.excluded)
+		for employee, _percent, _amount in get_row_shares(row)
+	}
+	return [
+		{"employee": employee, "employee_name": frappe.db.get_value("Employee", employee, "employee_name") or employee, "amount": amount}
+		for employee, amount in sorted(previous["people"].items(), key=lambda item: -item[1])
+		if employee and employee not in on_sheet and flt(amount)
+	]
 
 
 def get_previous(doc):
@@ -744,8 +744,9 @@ def restore_row(sheet, table, row):
 
 @frappe.whitelist()
 def export_excel(sheet):
-	"""Download the period as an Excel workbook: payable per person, then each section
-	row by row. The figures are the ones on the page, so the totals always agree."""
+	"""Download the period as an Excel workbook: a summary, payable per person, each section
+	row by row with the compared period beside it, the split of shared records, and the change
+	history. The figures are the ones on the page, so the totals always agree."""
 	from io import BytesIO
 
 	from openpyxl import Workbook
@@ -755,13 +756,26 @@ def export_excel(sheet):
 	require()
 	doc = get_sheet(sheet)
 	previous = get_previous(doc)
+	has_prev = bool(previous["source"])
 	status = {0: _("Draft"), 1: _("Approved"), 2: _("Cancelled")}[doc.docstatus]
-	period = "{0} to {1}".format(frappe.format_value(doc.from_date, {"fieldtype": "Date"}), frappe.format_value(doc.to_date, {"fieldtype": "Date"}))
-	dark, orange, light = "3B4449", "F19F21", "FFF3DC"
+	date = lambda value: frappe.format_value(value, {"fieldtype": "Date"})  # noqa: E731
+	period = "{0} to {1}".format(date(doc.from_date), date(doc.to_date))
+	dark, orange, light, grey = "3B4449", "F19F21", "FFF3DC", "F4F5F6"
 	money = '#,##0.00;[Red]-#,##0.00'
 	book = Workbook()
 
-	def write(ws, title, headers, rows, money_from, total_label=None, widths=None):
+	# what the "Last month" column stands for, in the user's own words
+	if not has_prev:
+		compared = ""
+	elif previous["source"] == "sheet":
+		compared = _("the approved period {0} to {1}").format(date(previous["from_date"]), date(previous["to_date"]))
+	else:
+		compared = _("what commission payroll paid between {0} and {1}").format(date(previous["from_date"]), date(previous["to_date"]))
+	compare_head = (_("Last month") if previous.get("auto", True) else _("Compared period")) + (
+		" ({0} - {1})".format(date(previous["from_date"]), date(previous["to_date"])) if has_prev else ""
+	)
+
+	def write(ws, title, headers, rows, money_from, total_label=None, widths=None, skip_total=()):
 		ws.append([_("Hodan Hospital - Commission Payroll")])
 		ws.append(["{0} · {1} · {2}".format(title, period, status)])
 		ws["A1"].font = Font(bold=True, size=14, color=dark)
@@ -771,13 +785,15 @@ def export_excel(sheet):
 		for cell in ws[4]:
 			cell.font = Font(bold=True, color="FFFFFF")
 			cell.fill = PatternFill("solid", fgColor=dark)
-			cell.alignment = Alignment(horizontal="right" if cell.column >= money_from else "left", vertical="center")
+			cell.alignment = Alignment(horizontal="right" if cell.column >= money_from else "left", vertical="center", wrap_text=True)
 		for row in rows:
 			ws.append(row)
 		last = ws.max_row
 		if total_label and rows:
 			total = [total_label] + [None] * (len(headers) - 1)
 			for col in range(money_from, len(headers) + 1):
+				if col in skip_total:
+					continue
 				if all(isinstance(row[col - 1], (int, float)) or row[col - 1] is None for row in rows):
 					letter = get_column_letter(col)
 					total[col - 1] = "=SUM({0}5:{0}{1})".format(letter, last)
@@ -791,28 +807,98 @@ def export_excel(sheet):
 					cell.number_format = money
 		for index, width in enumerate(widths or [], 1):
 			ws.column_dimensions[get_column_letter(index)].width = width
+		ws.row_dimensions[4].height = 32
 		ws.freeze_panes = "A5"
 		ws.sheet_properties.tabColor = orange
 
-	# 1. payable per person
+	def money_cells(ws, first_col):
+		for line in ws.iter_rows(min_row=1):
+			for cell in line:
+				if cell.column >= first_col and isinstance(cell.value, (int, float)):
+					cell.number_format = money
+
+	people_now = get_people(doc)
+	missing = get_missing_people(doc, previous) if has_prev else []
+	problems = doc.get_problems() if doc.docstatus == 0 else []
+	prev_total = flt(sum(previous["people"].values()), 2) if has_prev else None
+
+	# 1. summary
 	ws = book.active
-	ws.title = "Payable per person"
+	ws.title = "Summary"
+	ws.append([_("Hodan Hospital - Commission Payroll")])
+	ws.append(["{0} · {1}".format(period, status)])
+	ws["A1"].font = Font(bold=True, size=14, color=dark)
+	ws["A2"].font = Font(bold=True, color="6F7A81")
+	ws.append([])
+	ws.append([_("Payroll date"), date(doc.posting_date)])
+	ws.append([_("Salary component"), doc.salary_component])
+	ws.append([_("Figures fetched on"), frappe.format_value(doc.last_fetched_on, {"fieldtype": "Datetime"}) if doc.last_fetched_on else _("not fetched yet")])
+	ws.append([])
+	ws.append(["", _("System amount"), _("Adjustment"), _("Final amount"), _("Rows")])
+	for cell in ws[ws.max_row]:
+		cell.font = Font(bold=True, color="FFFFFF")
+		cell.fill = PatternFill("solid", fgColor=dark)
+		cell.alignment = Alignment(horizontal="left" if cell.column == 1 else "right")
+	head = ws.max_row
+	live = lambda table: len([r for r in doc.get(table) if not cint(r.excluded)])  # noqa: E731
+	ws.append([_("Section 1 - Doctors Net Commission"), flt(doc.doctors_system_total), flt(doc.doctors_adjustment_total), flt(doc.doctors_final_total), live("doctor_commissions")])
+	ws.append([_("Section 2 - Other Commissions"), flt(doc.other_system_total), flt(doc.other_adjustment_total), flt(doc.other_final_total), live("other_commissions")])
+	ws.append([_("Total to pay"), "=SUM(B{0}:B{1})".format(head + 1, head + 2), "=SUM(C{0}:C{1})".format(head + 1, head + 2), "=SUM(D{0}:D{1})".format(head + 1, head + 2), "=SUM(E{0}:E{1})".format(head + 1, head + 2)])
+	for cell in ws[ws.max_row]:
+		cell.font = Font(bold=True)
+		cell.fill = PatternFill("solid", fgColor=light)
+	ws.append([_("People paid"), len([p for p in people_now if p["employee"] and p["total"] > 0])])
+	ws.append([])
+	if has_prev:
+		ws.append([_("Compared with"), compared])
+		ws.append([_("Compared total"), prev_total])
+		ws.append([_("Difference"), flt(doc.grand_total - prev_total, 2), "{0}%".format(round((doc.grand_total - prev_total) / prev_total * 100, 1)) if prev_total else ""])
+		if missing:
+			ws.append([_("Paid then, not on this period"), flt(sum(m["amount"] for m in missing), 2), ", ".join(m["employee_name"] for m in missing)])
+		ws.append([])
+	if doc.docstatus == 0:
+		ws.append([_("Before you approve"), "; ".join(problems) if problems else _("Nothing to fix")])
+	ws.append([_("Exported by"), "{0} · {1}".format(frappe.db.get_value("User", frappe.session.user, "full_name") or frappe.session.user, frappe.format_value(frappe.utils.now_datetime(), {"fieldtype": "Datetime"}))])
+	for line in ws.iter_rows(min_row=4):
+		if line[0].row != head and not line[0].font.bold:
+			line[0].font = Font(bold=True)
+	money_cells(ws, 2)
+	ws.column_dimensions["A"].width = 38
+	for col, width in zip("BCDE", (22, 16, 16, 10)):
+		ws.column_dimensions[col].width = width
+	ws.sheet_properties.tabColor = dark
+
+	# 2. payable per person; people paid before but not on this period close the table
+	ws = book.create_sheet("Payable per person")
 	people = []
-	for person in get_people(doc):
-		before = flt(previous["people"].get(person["employee"])) if previous["source"] else None
+	for person in people_now:
+		before = flt(previous["people"].get(person["employee"])) if has_prev else None
 		people.append([
 			person["employee"] or "", person["employee_name"] or _("No employee chosen"),
-			person["doctors"], person["others"], person["total"], before,
-			flt(person["total"] - before, 2) if before is not None else None,
+			person["doctors"], person["others"], person["total"],
+			*([before, flt(person["total"] - before, 2)] if has_prev else []),
+			_("Shares a split record") if person.get("shared") else "",
 		])
+	for m in missing:
+		people.append([m["employee"], "{0} ({1})".format(m["employee_name"], _("not on this period")), 0, 0, 0, flt(m["amount"]), -flt(m["amount"]), ""])
 	write(ws, _("Payable per person"),
-		[_("Employee"), _("Name"), _("Doctors"), _("Other"), _("Payable"), _("Last month"), _("Change")],
-		people, 3, _("Grand total"), [16, 38, 15, 15, 15, 15, 15])
+		[_("Employee"), _("Name"), _("Doctors"), _("Other"), _("Payable"), *([compare_head, _("Change")] if has_prev else []), _("Note")],
+		people, 3, _("Grand total"), [16, 44, 15, 15, 15] + ([24, 15] if has_prev else []) + [24],
+		skip_total=(8,) if has_prev else (6,))
 
 	def state(row):
+		parts = []
 		if cint(row.excluded):
 			return _("Removed")
-		return _("Locked") if cint(row.locked) else ""
+		if cint(row.locked):
+			parts.append(_("Locked"))
+		if cint(row.fixed_final) or flt(row.adjustment):
+			parts.append(_("Adjusted"))
+		if cint(row.get("split_custom")):
+			parts.append(_("Shares differ from the sharing rule"))
+		if flt(row.get("prior_system_amount")):
+			parts.append(_("Figure changed, was {0}").format(frappe.utils.fmt_money(row.prior_system_amount)))
+		return ", ".join(parts)
 
 	def pay_to(row):
 		shares = get_row_shares(row)
@@ -824,24 +910,58 @@ def export_excel(sheet):
 	def paid(row):
 		return 0 if cint(row.excluded) else flt(row.final_amount)
 
-	# 2. section 1
+	def compared_cells(row):
+		if not has_prev:
+			return []
+		before = previous["rows"].get(row.name)
+		if before is None:
+			return [None, None]
+		return [flt(before), flt(paid(row) - flt(before), 2)]
+
+	compared_heads = [compare_head, _("Change")] if has_prev else []
+
+	# 3. section 1
 	rows = []
 	for row in sorted(doc.doctor_commissions, key=lambda r: (cint(r.excluded), -flt(r.final_amount))):
 		employee, name = pay_to(row)
 		rows.append([row.practitioner, employee, name, flt(row.commission_percent), flt(row.system_amount),
-			0 if cint(row.excluded) else flt(row.adjustment), paid(row), state(row), row.remark or ""])
+			0 if cint(row.excluded) else flt(row.adjustment), paid(row), *compared_cells(row), state(row), row.remark or ""])
+	last_col = 7 + len(compared_heads)
 	write(book.create_sheet("Doctors"), _("Section 1 - Doctors Net Commission"),
-		[_("Doctor"), _("Employee"), _("Pay to"), _("Average rate %"), _("System amount"), _("Adjustment"), _("Final amount"), _("Status"), _("Remark")],
-		rows, 5, _("Section total"), [36, 16, 44, 15, 16, 14, 16, 11, 34])
+		[_("Doctor"), _("Employee"), _("Pay to"), _("Average rate %"), _("System amount"), _("Adjustment"), _("Final amount"), *compared_heads, _("Status"), _("Remark")],
+		rows, 5, _("Section total"), [36, 16, 44, 15, 16, 14, 16] + ([24, 14] if has_prev else []) + [34, 34],
+		skip_total=(last_col,) if has_prev else ())
 
-	# 3. section 2
+	# 4. section 2
 	rows = []
 	for row in sorted(doc.other_commissions, key=lambda r: (cint(r.excluded), -flt(r.final_amount))):
 		rows.append([row.employee or "", row.employee_name or "", row.source or "", row.calculation or "", flt(row.system_amount),
-			0 if cint(row.excluded) else flt(row.adjustment), paid(row), state(row), row.remark or ""])
+			0 if cint(row.excluded) else flt(row.adjustment), paid(row), *compared_cells(row), state(row), row.remark or ""])
 	write(book.create_sheet("Other commissions"), _("Section 2 - Other Commissions"),
-		[_("Employee"), _("Pay to"), _("Source"), _("Calculation"), _("System amount"), _("Adjustment"), _("Final amount"), _("Status"), _("Remark")],
-		rows, 5, _("Section total"), [16, 36, 34, 46, 16, 14, 16, 11, 34])
+		[_("Employee"), _("Pay to"), _("Source"), _("Calculation"), _("System amount"), _("Adjustment"), _("Final amount"), *compared_heads, _("Status"), _("Remark")],
+		rows, 5, _("Section total"), [16, 36, 34, 46, 16, 14, 16] + ([24, 14] if has_prev else []) + [34, 34],
+		skip_total=(last_col,) if has_prev else ())
+
+	# 5. who gets what from a split record
+	rows = []
+	for row in sorted(doc.doctor_commissions, key=lambda r: -flt(r.final_amount)):
+		shares = get_row_shares(row)
+		if cint(row.excluded) or len(shares) < 2:
+			continue
+		for employee, percent, amount in shares:
+			rows.append([row.practitioner, employee, frappe.db.get_value("Employee", employee, "employee_name") or employee, flt(percent), flt(amount),
+				_("Differs from the sharing rule") if cint(row.get("split_custom")) else ""])
+	if rows:
+		write(book.create_sheet("Shares"), _("Split doctor records"),
+			[_("Doctor record"), _("Employee"), _("Name"), _("Share %"), _("Amount"), _("Note")],
+			rows, 4, _("Total"), [46, 16, 38, 12, 16, 34], skip_total=(4,))
+
+	# 6. change history
+	history = get_history(sheet)["entries"]
+	rows = [[date(str(h.creation)[:10]), str(h.creation)[11:16], h.user, h.section or "", h.subject or "", h.action, h.old_value or "", h.new_value or ""] for h in history]
+	write(book.create_sheet("Change history"), _("Change history"),
+		[_("Date"), _("Time"), _("Who"), _("Section"), _("Row"), _("Change"), _("Before"), _("After")],
+		rows, 99, None, [12, 8, 26, 12, 44, 26, 44, 44])
 
 	output = BytesIO()
 	book.save(output)
