@@ -1099,8 +1099,8 @@ def export_excel(sheet):
 			return start
 
 		starts = []
-		if frappe.db.exists("Report", "Garas Admissions Report"):
-			starts.append((_("Invoice lines"), add_table("Garas Admissions Report", _("Patients admitted by Dr Garas - invoice lines"))))
+		if frappe.db.exists("Report", "Garas ICU Admission"):
+			starts.append((_("Invoice lines"), add_table("Garas ICU Admission", _("Patients admitted by Dr Garas - invoice lines"))))
 		starts.append((_("One row per patient"), add_table("patients", _("Patients admitted by Dr Garas - one row per patient"))))
 		ws.cell(hint_row, 1).value = "  |  ".join("{0}: row {1}".format(name, row) for name, row in starts)
 		ws.cell(hint_row, 1).font = Font(italic=True, color="6F7A81")

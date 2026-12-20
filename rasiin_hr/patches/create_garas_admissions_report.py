@@ -1,4 +1,4 @@
-"""Garas Admissions Report: what patients admitted by Dr Garas paid, for every item group.
+"""Garas ICU Admission: what patients admitted by Dr Garas paid, for every item group.
 
 A patient counts as admitted by Dr Garas when the Inpatient Record was created from his user
 (drgaras14@gmail.com). Invoices that carry a Sales Partner (the ambulance agents) are left out, except his own partner entry (he is a doctor and an agent at once), and so is every patient whose admission has any invoice with a Sales Partner, and every patient brought by the Ilaashaqeyso team (the admission has a Patient Referral created by the mobile app user),
@@ -9,7 +9,7 @@ Amount column, so a later change of rate is made in the rule, not here.
 
 import frappe
 
-REPORT = "Garas Admissions Report"
+REPORT = "Garas ICU Admission"
 USER = "drgaras14@gmail.com"
 ROLES = ["Accounts User", "Accounts Manager", "Cashier", "Doctor", "System Manager", "HR Manager"]
 
@@ -61,6 +61,9 @@ ORDER BY
 
 
 def execute():
+	# dev copies were first called "Garas Admissions Report": keep that report, just rename it
+	if frappe.db.exists("Report", "Garas Admissions Report") and not frappe.db.exists("Report", REPORT):
+		frappe.rename_doc("Report", "Garas Admissions Report", REPORT, force=True)
 	if frappe.db.exists("Report", REPORT):
 		report = frappe.get_doc("Report", REPORT)
 	else:

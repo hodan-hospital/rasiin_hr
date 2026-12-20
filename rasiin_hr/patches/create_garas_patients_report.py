@@ -1,9 +1,9 @@
-"""Garas Patients Report: the same figures as the Garas Admissions Report, one row per patient.
+"""Garas Patients Report: the same figures as the Garas ICU Admission, one row per patient.
 
 Same rules (patients admitted from Dr Garas's user, no Sales Partner, Drug and Oxygen left out,
 paid invoices only), but the lines of each patient are added up into one row together with the
 patient's details: age, gender, mobile, admission and discharge, the Inpatient Record, bed, type and diagnosis.
-The totals equal the Garas Admissions Report, so either can be used to check the other.
+The totals equal the Garas ICU Admission, so either can be used to check the other.
 """
 
 import frappe
