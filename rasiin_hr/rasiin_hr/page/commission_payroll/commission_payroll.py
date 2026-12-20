@@ -752,7 +752,7 @@ SELECT
     IF(SUM(ir.status = 'Admitted') > 0, 'Admitted', MAX(ir.status)) AS "Status:Data:110",
     MIN(ir.admitted_datetime) AS "Admitted On:Datetime:150",
     MAX(ir.discharge_datetime) AS "Discharged On:Datetime:150",
-    MAX(ir.ward) AS "Ward:Data:120",
+    MAX(ir.name) AS "Inpatient Record:Link/Inpatient Record:170",
     MAX(ir.bed) AS "Bed:Data:120",
     MAX(ir.type) AS "Admission Type:Data:130",
     MAX(ir.diagnose) AS "Diagnosis:Data:220",

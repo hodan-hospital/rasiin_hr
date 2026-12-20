@@ -2,7 +2,7 @@
 
 Same rules (patients admitted from Dr Garas's user, no Sales Partner, Drug and Oxygen left out,
 paid invoices only), but the lines of each patient are added up into one row together with the
-patient's details: age, gender, mobile, admission and discharge, ward, bed, type and diagnosis.
+patient's details: age, gender, mobile, admission and discharge, the Inpatient Record, bed, type and diagnosis.
 The totals equal the Garas Admissions Report, so either can be used to check the other.
 """
 
@@ -21,7 +21,7 @@ SELECT
     IF(SUM(ir.status = 'Admitted') > 0, 'Admitted', MAX(ir.status)) AS "Status:Data:110",
     MIN(ir.admitted_datetime) AS "Admitted On:Datetime:150",
     MAX(ir.discharge_datetime) AS "Discharged On:Datetime:150",
-    MAX(ir.ward) AS "Ward:Data:120",
+    MAX(ir.name) AS "Inpatient Record:Link/Inpatient Record:170",
     MAX(ir.bed) AS "Bed:Data:120",
     MAX(ir.type) AS "Admission Type:Data:130",
     MAX(ir.diagnose) AS "Diagnosis:Data:220",
