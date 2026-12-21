@@ -29,7 +29,12 @@ from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import (
 from erpnext.accounts.utils import get_fiscal_year
 
 
-class PayrollEntry(Document):
+from hrms.payroll.doctype.payroll_entry.payroll_entry import PayrollEntry as _HrmsPayrollEntry
+
+
+# v16 requires an override to subclass the standard controller. Every method below is the
+# hospital's own copy, so behaviour is unchanged; only methods new in hrms v16 are inherited.
+class PayrollEntry(_HrmsPayrollEntry):
 	def onload(self):
 		if not self.docstatus == 1 or self.salary_slips_submitted:
 			return
@@ -184,7 +189,6 @@ class PayrollEntry(Document):
 					"end_date": self.end_date,
 					"company": self.company,
 					"posting_date": self.posting_date,
-					"deduct_tax_for_unclaimed_employee_benefits": self.deduct_tax_for_unclaimed_employee_benefits,
 					"deduct_tax_for_unsubmitted_tax_exemption_proof": self.deduct_tax_for_unsubmitted_tax_exemption_proof,
 					"payroll_entry": self.name,
 					"exchange_rate": self.exchange_rate,
@@ -346,8 +350,9 @@ class PayrollEntry(Document):
 	def should_add_component_to_accrual_jv(self, component_type: str, item: dict) -> bool:
 		add_component_to_accrual_jv = True
 		if component_type == "earnings":
-			is_flexible_benefit, only_tax_impact = frappe.get_cached_value(
-				"Salary Component", item["salary_component"], ["is_flexible_benefit", "only_tax_impact"]
+			# v16: Salary Component no longer has "only_tax_impact"
+			is_flexible_benefit, only_tax_impact = _salary_component_flags(
+				item["salary_component"], ["is_flexible_benefit", "only_tax_impact"]
 			)
 			if cint(is_flexible_benefit) and cint(only_tax_impact):
 				add_component_to_accrual_jv = False
@@ -881,8 +886,7 @@ class PayrollEntry(Document):
 						only_tax_impact,
 						creat_separate_je,
 						statistical_component,
-					) = frappe.db.get_value(
-						"Salary Component",
+					) = _salary_component_flags(
 						sal_detail.salary_component,
 						[
 							"is_flexible_benefit",
@@ -1115,13 +1119,22 @@ class PayrollEntry(Document):
 		holidays = frappe.db.get_all(
 			"Holiday",
 			filters={"parent": holiday_list, "holiday_date": ("between", [start_date, end_date])},
-			fields=["COUNT(*) as holidays_count"],
+			fields=[{"COUNT": "*", "as": "holidays_count"}],  # v16 dict syntax
 		)[0]
 
 		if holidays:
 			self._holidays_between_dates[key] = holidays.holidays_count
 
 		return self._holidays_between_dates.get(key) or 0
+
+
+def _salary_component_flags(salary_component, fieldnames):
+	"""Salary Component flags; fields removed in hrms v16 (only_tax_impact,
+	create_separate_payment_entry_against_benefit_claim) read as 0."""
+	meta = frappe.get_meta("Salary Component")
+	existing = [f for f in fieldnames if meta.has_field(f)]
+	values = frappe.db.get_value("Salary Component", salary_component, existing, as_dict=True) or {}
+	return tuple(values.get(f) or 0 for f in fieldnames)
 
 
 def get_salary_structure(
@@ -1323,9 +1336,13 @@ def log_payroll_failure(process, payroll_entry, error):
 	message_log = frappe.message_log.pop() if frappe.message_log else str(error)
 
 	try:
-		error_message = json.loads(message_log).get("message")
+		# v16: message_log entries are dicts, not JSON strings
+		if isinstance(message_log, str):
+			error_message = json.loads(message_log).get("message")
+		else:
+			error_message = message_log.get("message")
 	except Exception:
-		error_message = message_log
+		error_message = str(message_log)
 
 	error_message += "\n" + _("Check Error Log {0} for more details.").format(
 		get_link_to_form("Error Log", error_log.name)

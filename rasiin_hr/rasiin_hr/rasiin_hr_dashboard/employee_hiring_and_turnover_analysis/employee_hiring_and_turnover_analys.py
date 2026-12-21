@@ -390,7 +390,7 @@ def _headcount_by_department(new_employees, left_employees):
 
 	counts = frappe.get_all(
 		"Employee",
-		fields=["department", "status", "count(name) as count"],
+		fields=["department", "status", {"COUNT": "name", "as": "count"}],  # v16 dict syntax
 		group_by="department, status",
 		limit_page_length=0,
 	)
