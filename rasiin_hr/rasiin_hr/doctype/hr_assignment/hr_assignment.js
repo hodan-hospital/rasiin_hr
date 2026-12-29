@@ -17,18 +17,37 @@ frappe.ui.form.on('Hr assignment', {
     },
 
     refresh(frm) {
+        show_status(frm);
+
+        if (frm.doc.docstatus === 1) {
+            frm.add_custom_button(__('View Leave Allocations'), () => {
+                frappe.set_route('List', 'Leave Allocation', {
+                    description: 'Hr assignment: ' + frm.doc.name
+                });
+            });
+
+            if (frm.doc.status === 'Failed' && frm.perm[0] && frm.perm[0].submit) {
+                frm.add_custom_button(__('Retry'), () => {
+                    frm.call('retry').then(() => frm.reload_doc());
+                }).addClass('btn-primary');
+            }
+        }
+
         // submitted / cancelled documents are read only
         if (frm.doc.docstatus !== 0) return;
-
-        fill_missing_leaves(frm, true);
 
         frm.add_custom_button(__('Get Active Employees'), () => {
             load_active_employees(frm);
         });
     },
 
-    validate(frm) {
-        fill_missing_leaves(frm, false);
+    // the year sets the period: 1 January to 31 December
+    fiscal_year(frm) {
+        const year = cint(frm.doc.fiscal_year);
+        if (!year) return;
+
+        frm.set_value('from_date', year + '-01-01');
+        frm.set_value('to_date', year + '-12-31');
     },
 
     // Ticking the box drops employees who already have a leave allocation;
@@ -52,31 +71,41 @@ frappe.ui.form.on('Hr assignment', {
     hr_add(frm, cdt, cdn) {
         const row = locals[cdt][cdn];
 
-        Object.assign(row, DEFAULT_LEAVES);
+        // defaults for a new row only: a 0 typed by the user stays 0 (no allocation of that leave type)
+        Object.entries(DEFAULT_LEAVES).forEach(([field, value]) => {
+            if (row[field] === undefined || row[field] === null || row[field] === '') {
+                row[field] = value;
+            }
+        });
 
         frm.refresh_field('hr');
     }
 });
 
-function fill_missing_leaves(frm, mark_dirty) {
-    let changed = false;
+function show_status(frm) {
+    const doc = frm.doc;
+    let message = null;
+    let color = 'blue';
 
-    (frm.doc.hr || []).forEach(row => {
-        Object.entries(DEFAULT_LEAVES).forEach(([field, value]) => {
-            if (!row[field]) {
-                row[field] = value;
-                changed = true;
-            }
-        });
-    });
-
-    if (changed) {
-        frm.refresh_field('hr');
-
-        if (mark_dirty) {
-            frm.dirty();
-        }
+    if (doc.docstatus === 0) {
+        message = __('Submitting creates one Leave Allocation per employee for each leave type with days above 0, for {0} to {1}. Employees who already have that leave type in the period are skipped.', [
+            doc.from_date ? frappe.datetime.str_to_user(doc.from_date) : __('From Date'),
+            doc.to_date ? frappe.datetime.str_to_user(doc.to_date) : __('To Date')
+        ]);
+    } else if (doc.status === 'Queued' || doc.status === 'In Progress') {
+        message = __('The leave allocations are being created in the background. This page updates when it is done.');
+        color = 'orange';
+    } else if (doc.status === 'Failed') {
+        message = __('The leave allocations could not be created and nothing was saved. See Errors below; fix the cause and press Retry, or cancel and amend this document.');
+        color = 'red';
+    } else if (doc.status === 'Completed') {
+        message = __('{0} leave allocations created, {1} skipped because the employee already had that leave type.', [
+            cint(doc.allocations_created), cint(doc.allocations_skipped)
+        ]);
+        color = 'green';
     }
+
+    if (message) frm.set_intro(message, color);
 }
 
 // Employees holding a submitted Leave Allocation that overlaps the

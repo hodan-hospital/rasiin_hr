@@ -17,39 +17,58 @@
   {
    "fieldname": "employee",
    "fieldtype": "Link",
-   "label": "Employee ",
-   "options": "Employee"
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
   },
   {
    "fieldname": "employee_name",
    "fieldtype": "Data",
-   "label": "Employee Name"
+   "label": "Employee Name",
+   "fetch_from": "employee.employee_name",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 3
   },
   {
    "fieldname": "annual_leave",
    "fieldtype": "Float",
-   "label": "Annual leave "
+   "label": "Annual Leave",
+   "in_list_view": 1,
+   "columns": 1,
+   "non_negative": 1
   },
   {
    "fieldname": "sick_leave",
    "fieldtype": "Int",
-   "label": "Sick Leave"
+   "label": "Sick Leave",
+   "in_list_view": 1,
+   "columns": 1,
+   "non_negative": 1
   },
   {
    "fieldname": "maternity_leave",
    "fieldtype": "Int",
-   "label": "Maternity Leave"
+   "label": "Maternity Leave",
+   "in_list_view": 1,
+   "columns": 1,
+   "non_negative": 1
   },
   {
    "fieldname": "marriage_leave",
    "fieldtype": "Int",
-   "label": "marriage Leave"
+   "label": "Marriage Leave",
+   "in_list_view": 1,
+   "columns": 1,
+   "non_negative": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Rasiin Hr",
  "name": "Hr assigment TABLE",
