@@ -69,6 +69,17 @@ frappe.ui.form.on('Hr assignment', {
         load_active_employees(frm);
     },
 
+    // optional filters: a different department or branch is a different list, so the table is rebuilt
+    department(frm) {
+        frm.hr_rebuild = true;
+        load_active_employees(frm);
+    },
+
+    branch(frm) {
+        frm.hr_rebuild = true;
+        load_active_employees(frm);
+    },
+
     // Ticking the box drops employees who already have a leave allocation;
     // unticking it brings the rest of the active employees back.
     only_non_allocated_employee(frm) {
@@ -132,7 +143,9 @@ const load_active_employees = frappe.utils.debounce(function (frm) {
         args: {
             from_date: frm.doc.from_date,
             to_date: frm.doc.to_date,
-            only_non_allocated: frm.doc.only_non_allocated_employee ? 1 : 0
+            only_non_allocated: frm.doc.only_non_allocated_employee ? 1 : 0,
+            department: frm.doc.department || null,
+            branch: frm.doc.branch || null
         },
         freeze: true,
         freeze_message: __('Loading employees...')

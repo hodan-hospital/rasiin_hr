@@ -329,18 +329,31 @@ def allocated_employees(from_date, to_date):
 
 
 @frappe.whitelist()
-def get_employees(from_date: str, to_date: str, only_non_allocated: int = 0):
+def get_employees(
+	from_date: str,
+	to_date: str,
+	only_non_allocated: int = 0,
+	department: str | None = None,
+	branch: str | None = None,
+):
 	"""Rows for the form: active employees with their leave days for the period.
 	With only_non_allocated, employees who already have leave in the period are left out
-	and returned separately, so the form can drop their rows."""
+	and returned separately, so the form can drop their rows.
+	Department and Branch are optional and narrow the list."""
 	frappe.has_permission("Hr assignment", "create", throw=True)
 	settings = get_settings()
 	allocated = allocated_employees(from_date, to_date) if cint(only_non_allocated) else set()
 
+	filters = {"status": "Active"}
+	if department:
+		filters["department"] = department
+	if branch:
+		filters["branch"] = branch
+
 	rows = []
 	for emp in frappe.get_all(
 		"Employee",
-		filters={"status": "Active"},
+		filters=filters,
 		fields=["name", "employee_name", "gender", "date_of_joining"],
 		order_by="employee_name asc",
 	):
