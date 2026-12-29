@@ -46,6 +46,8 @@ frappe.ui.form.on('Hr assignment', {
         frm.add_custom_button(__('Get Active Employees'), () => {
             load_active_employees(frm);
         });
+
+        frm.add_custom_button(__('Preview'), () => show_preview(frm));
     },
 
     // the year sets the period: 1 January to 31 December
@@ -104,6 +106,56 @@ frappe.ui.form.on('Hr assigment TABLE', {
         });
     }
 });
+
+// What a submit would do. Nothing is saved: the server makes the allocations and undoes them.
+function show_preview(frm) {
+    if (!(frm.doc.hr || []).length) {
+        frappe.msgprint(__('Add at least one employee first'));
+        return;
+    }
+
+    frappe.call({
+        doc: frm.doc,
+        method: 'preview',
+        freeze: true,
+        freeze_message: __('Checking...')
+    }).then(r => {
+        const p = r.message;
+        if (!p) return;
+        const esc = frappe.utils.escape_html;
+
+        const rows = p.leave_types.map(t =>
+            `<tr><td>${esc(__(t.leave_type))}</td><td class="text-right">${t.create}</td>` +
+            `<td class="text-right">${format_number(t.days, null, 2)}</td><td class="text-right">${t.skip}</td></tr>`
+        ).join('');
+
+        let notes = '';
+        if (p.carry_forward) {
+            notes += `<p class="text-muted">${__('Unused Annual Leave of the previous period is added on top (carry forward is on).')}</p>`;
+        }
+        if (p.background) {
+            notes += `<p class="text-muted">${__('More than 100 employees: on submit the allocations are created in the background, and the full check of every row happens then.')}</p>`;
+        }
+
+        let errors = '';
+        if (p.error_count) {
+            errors = `<div class="alert alert-danger"><b>${__('{0} allocations would be refused, so nothing would be created:', [p.error_count])}</b><br>` +
+                p.errors.map(e => esc(e)).join('<br>') + '</div>';
+        } else if (p.full_check) {
+            errors = `<div class="alert alert-success">${__('Every row was checked: no problems found.')}</div>`;
+        }
+
+        frappe.msgprint({
+            title: __('Preview: {0} employees', [p.employees]),
+            wide: true,
+            message:
+                `<p>${__('Submitting would create <b>{0}</b> leave allocations and skip <b>{1}</b> (the employee already has that leave type in the period).', [p.create, p.skip])}</p>` +
+                `<table class="table table-bordered table-sm"><thead><tr><th>${__('Leave Type')}</th><th class="text-right">${__('To Create')}</th>` +
+                `<th class="text-right">${__('Total Days')}</th><th class="text-right">${__('Skipped')}</th></tr></thead><tbody>${rows}</tbody></table>` +
+                errors + notes + `<p class="text-muted">${__('Nothing was saved.')}</p>`
+        });
+    });
+}
 
 function show_status(frm) {
     const doc = frm.doc;

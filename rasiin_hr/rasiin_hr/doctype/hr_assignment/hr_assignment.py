@@ -158,26 +158,62 @@ class Hrassignment(Document):
 		this document can be found again on cancel."""
 		return "Hr assignment: {0}".format(self.name)
 
-	def create_leave_allocations(self, progress=False):
+	@frappe.whitelist()
+	def preview(self):
+		"""What a submit would do, without keeping anything: allocations to create and to skip per leave type,
+		and the rows HRMS would refuse. Works on a document that has not been saved yet."""
+		frappe.has_permission("Hr assignment", "create", throw=True)
+		if self.docstatus != 0:
+			frappe.throw(_("Preview is for a draft"))
+		if not self.from_date or not self.to_date:
+			frappe.throw(_("Set From Date and To Date first"))
+		self.validate()
+
+		already_allocated = allocated_pairs(self.from_date, self.to_date)
+		by_type = {lt: {"leave_type": lt, "create": 0, "skip": 0, "days": 0} for lt in LEAVE_TYPES.values()}
+		for row in self.hr:
+			for fieldname, leave_type in LEAVE_TYPES.items():
+				days = flt(row.get(fieldname))
+				if days <= 0:
+					continue
+				if (row.employee, leave_type) in already_allocated:
+					by_type[leave_type]["skip"] += 1
+				else:
+					by_type[leave_type]["create"] += 1
+					by_type[leave_type]["days"] += days
+
+		# the real check: make the allocations and undo them. Only for a list small enough for a web request.
+		full_check = len(self.hr) <= BACKGROUND_ABOVE
+		errors = []
+		if full_check and self.hr:
+			mute = frappe.flags.mute_emails
+			frappe.flags.mute_emails = True
+			frappe.db.savepoint("hr_assignment_preview")
+			try:
+				errors = self.create_leave_allocations(dry_run=True)[2]
+			finally:
+				frappe.db.rollback(save_point="hr_assignment_preview")
+				frappe.flags.mute_emails = mute
+
+		return {
+			"employees": len(self.hr),
+			"leave_types": list(by_type.values()),
+			"create": sum(t["create"] for t in by_type.values()),
+			"skip": sum(t["skip"] for t in by_type.values()),
+			"errors": shorten(errors),
+			"error_count": len(errors),
+			"full_check": full_check,
+			"background": len(self.hr) > BACKGROUND_ABOVE,
+			"carry_forward": cint(get_settings().carry_forward_annual),
+		}
+
+	def create_leave_allocations(self, progress=False, dry_run=False):
 		"""One submitted Leave Allocation per employee per leave type with days above zero.
 
 		An employee who already has a submitted allocation of that leave type
 		overlapping the period is skipped. Returns (created, skipped, errors);
 		with errors the caller undoes everything, so nothing is half done."""
-		already_allocated = {
-			tuple(r)
-			for r in frappe.get_all(
-				"Leave Allocation",
-				filters={
-					"docstatus": 1,
-					"leave_type": ("in", list(LEAVE_TYPES.values())),
-					"from_date": ("<=", self.to_date),
-					"to_date": (">=", self.from_date),
-				},
-				fields=["employee", "leave_type"],
-				as_list=True,
-			)
-		}
+		already_allocated = allocated_pairs(self.from_date, self.to_date)
 
 		created, skipped, errors = 0, 0, []
 		total = len(self.hr)
@@ -221,7 +257,8 @@ class Hrassignment(Document):
 
 				try:
 					allocation.insert()
-					allocation.submit()
+					if not dry_run:
+						allocation.submit()
 				except frappe.ValidationError as e:
 					frappe.clear_messages()
 					errors.append(
@@ -310,6 +347,24 @@ def leave_days(employee, from_date, to_date, settings=None):
 			full = round_days(full * factor, settings.rounding)
 		days[fieldname] = full
 	return days
+
+
+def allocated_pairs(from_date, to_date):
+	"""(employee, leave type) of every submitted allocation of the four leave types that overlaps the period."""
+	return {
+		tuple(r)
+		for r in frappe.get_all(
+			"Leave Allocation",
+			filters={
+				"docstatus": 1,
+				"leave_type": ("in", list(LEAVE_TYPES.values())),
+				"from_date": ("<=", to_date),
+				"to_date": (">=", from_date),
+			},
+			fields=["employee", "leave_type"],
+			as_list=True,
+		)
+	}
 
 
 def allocated_employees(from_date, to_date):
