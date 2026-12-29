@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt, getdate, now_datetime, strip_html, time_diff_in_seconds
+from frappe.utils import cint, date_diff, flt, getdate, now_datetime, strip_html, time_diff_in_seconds
 
 # column in "Hr assigment TABLE" -> Leave Type
 LEAVE_TYPES = {
@@ -13,6 +13,15 @@ LEAVE_TYPES = {
 	"marriage_leave": "Mariage Leave",
 	"maternity_leave": "Maternity Leave",
 }
+
+# column -> the "Apply to ..." checkbox in Hr Assignment Settings
+PRORATE_FLAGS = {
+	"annual_leave": "prorate_annual",
+	"sick_leave": "prorate_sick",
+	"marriage_leave": "prorate_marriage",
+	"maternity_leave": "prorate_maternity",
+}
+ROUNDING = {"Nearest 0.5": 0.5, "Nearest whole day": 1, "Nearest 0.25": 0.25}
 
 MAX_ERRORS_SHOWN = 20
 # more employees than this: the allocations are created by a background job (about 0.15s per employee;
@@ -172,6 +181,7 @@ class Hrassignment(Document):
 
 		created, skipped, errors = 0, 0, []
 		total = len(self.hr)
+		carry_forward = cint(get_settings().carry_forward_annual)
 
 		for row in self.hr:
 			if progress and (row.idx % 10 == 0 or row.idx == total):
@@ -203,6 +213,8 @@ class Hrassignment(Document):
 						"to_date": self.to_date,
 						"new_leaves_allocated": days,
 						"description": self.allocation_marker(),
+						# unused days of the previous Annual Leave allocation are added by HRMS
+						"carry_forward": 1 if carry_forward and leave_type == "Annual Leave" else 0,
 					}
 				)
 				allocation.flags.ignore_permissions = True
@@ -249,6 +261,106 @@ class Hrassignment(Document):
 		else:
 			cancel_allocations(names)
 			frappe.msgprint(_("{0} leave allocations cancelled.").format(len(names)))
+
+
+def get_settings():
+	return frappe.get_cached_doc("Hr Assignment Settings")
+
+
+def prorata_factor(date_of_joining, from_date, to_date, settings):
+	"""Share of the period an employee works: 1 for someone who was there at the start,
+	less for someone who joined during it, 0 for someone who joins after it."""
+	if not date_of_joining or not cint(settings.prorate_new_joiners):
+		return 1.0
+	joined, start, end = getdate(date_of_joining), getdate(from_date), getdate(to_date)
+	if joined <= start:
+		return 1.0
+	if joined > end:
+		return 0.0
+
+	if settings.prorate_basis == "Days":
+		return (date_diff(end, joined) + 1) / (date_diff(end, start) + 1)
+
+	# Months: the joining month counts when the employee joined on or before the cutoff day
+	first = joined.year * 12 + joined.month
+	if joined.day > (cint(settings.joining_month_cutoff_day) or 15):
+		first += 1
+	last = end.year * 12 + end.month
+	total = last - (start.year * 12 + start.month) + 1
+	return max(last - first + 1, 0) / total
+
+
+def round_days(days, rounding):
+	step = ROUNDING.get(rounding)
+	if not step:
+		return flt(days, 2)
+	return flt(round(flt(days) / step) * step, 2)
+
+
+def leave_days(employee, from_date, to_date, settings=None):
+	"""Days of each leave column for one employee (a dict with date_of_joining and gender)."""
+	settings = settings or get_settings()
+	factor = prorata_factor(employee.get("date_of_joining"), from_date, to_date, settings)
+	days = {}
+	for fieldname in LEAVE_TYPES:
+		full = flt(settings.get(fieldname))
+		if fieldname == "maternity_leave" and employee.get("gender") == "Male":
+			full = 0
+		if factor < 1 and cint(settings.get(PRORATE_FLAGS[fieldname])):
+			full = round_days(full * factor, settings.rounding)
+		days[fieldname] = full
+	return days
+
+
+def allocated_employees(from_date, to_date):
+	"""Employees who already hold a submitted allocation of one of the four leave types in the period."""
+	return set(
+		frappe.get_all(
+			"Leave Allocation",
+			filters={
+				"docstatus": 1,
+				"leave_type": ("in", list(LEAVE_TYPES.values())),
+				"from_date": ("<=", to_date),
+				"to_date": (">=", from_date),
+			},
+			pluck="employee",
+		)
+	)
+
+
+@frappe.whitelist()
+def get_employees(from_date: str, to_date: str, only_non_allocated: int = 0):
+	"""Rows for the form: active employees with their leave days for the period.
+	With only_non_allocated, employees who already have leave in the period are left out
+	and returned separately, so the form can drop their rows."""
+	frappe.has_permission("Hr assignment", "create", throw=True)
+	settings = get_settings()
+	allocated = allocated_employees(from_date, to_date) if cint(only_non_allocated) else set()
+
+	rows = []
+	for emp in frappe.get_all(
+		"Employee",
+		filters={"status": "Active"},
+		fields=["name", "employee_name", "gender", "date_of_joining"],
+		order_by="employee_name asc",
+	):
+		if emp.name in allocated:
+			continue
+		if emp.date_of_joining and getdate(emp.date_of_joining) > getdate(to_date):
+			continue  # joins after the period
+		rows.append({"employee": emp.name, "employee_name": emp.employee_name, **leave_days(emp, from_date, to_date, settings)})
+
+	return {"rows": rows, "allocated": sorted(allocated)}
+
+
+@frappe.whitelist()
+def get_employee_leave_days(employee: str, from_date: str | None = None, to_date: str | None = None):
+	"""Leave days for a row added by hand."""
+	frappe.has_permission("Hr assignment", "create", throw=True)
+	emp = frappe.db.get_value("Employee", employee, ["gender", "date_of_joining"], as_dict=True) or {}
+	if not (from_date and to_date):
+		emp["date_of_joining"] = None  # no period yet: full-year days
+	return leave_days(emp, from_date, to_date)
 
 
 def shorten(errors):

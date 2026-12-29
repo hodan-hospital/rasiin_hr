@@ -1,17 +1,24 @@
 // Copyright (c) 2026, Rasiin and contributors
 // For license information, please see license.txt
 
-const DEFAULT_LEAVES = {
-    annual_leave: 26,
-    sick_leave: 12,
-    marriage_leave: 9,
-    maternity_leave: 26
-};
+const METHODS = 'rasiin_hr.rasiin_hr.doctype.hr_assignment.hr_assignment.';
+const LEAVE_FIELDS = ['annual_leave', 'sick_leave', 'marriage_leave', 'maternity_leave'];
 
 frappe.ui.form.on('Hr assignment', {
 
     onload(frm) {
         if (frm.is_new() && !(frm.doc.hr || []).length) {
+            // a new document starts on the current year and lists the employees without leave in it
+            const year = String(new Date().getFullYear());
+            const years = (frm.fields_dict.fiscal_year.df.options || '').split('\n');
+
+            if (!frm.doc.fiscal_year && !frm.doc.from_date && years.includes(year)) {
+                frm.doc.fiscal_year = year;
+                frm.doc.from_date = year + '-01-01';
+                frm.doc.to_date = year + '-12-31';
+                frm.refresh_fields(['fiscal_year', 'from_date', 'to_date']);
+            }
+
             load_active_employees(frm);
         }
     },
@@ -50,47 +57,39 @@ frappe.ui.form.on('Hr assignment', {
         frm.set_value('to_date', year + '-12-31');
     },
 
+    // the days depend on the period (new joiners get a share), so the list follows the dates
+    // (a new period means new days for everyone, so the table is rebuilt)
+    from_date(frm) {
+        frm.hr_rebuild = true;
+        load_active_employees(frm);
+    },
+
+    to_date(frm) {
+        frm.hr_rebuild = true;
+        load_active_employees(frm);
+    },
+
     // Ticking the box drops employees who already have a leave allocation;
     // unticking it brings the rest of the active employees back.
     only_non_allocated_employee(frm) {
         load_active_employees(frm);
     },
 
-    from_date(frm) {
-        if (frm.doc.only_non_allocated_employee) {
-            load_active_employees(frm);
-        }
-    },
-
-    to_date(frm) {
-        if (frm.doc.only_non_allocated_employee) {
-            load_active_employees(frm);
-        }
-    },
-
-    hr_add(frm, cdt, cdn) {
-        const row = locals[cdt][cdn];
-
-        // defaults for a new row only: a 0 typed by the user stays 0 (no allocation of that leave type)
-        Object.entries(DEFAULT_LEAVES).forEach(([field, value]) => {
-            if (row[field] === undefined || row[field] === null || row[field] === '') {
-                row[field] = value;
-            }
-        });
-
-        frm.refresh_field('hr');
-    }
 });
 
-// a row added by hand: Maternity Leave is for female staff only
+// a row added by hand: its days come from Hr Assignment Settings (pro-rata for a new joiner, no maternity for men)
 frappe.ui.form.on('Hr assigment TABLE', {
     employee(frm, cdt, cdn) {
         const row = locals[cdt][cdn];
         if (!row.employee) return;
 
-        frappe.db.get_value('Employee', row.employee, 'gender').then(r => {
-            const gender = r.message && r.message.gender;
-            frappe.model.set_value(cdt, cdn, 'maternity_leave', gender === 'Male' ? 0 : DEFAULT_LEAVES.maternity_leave);
+        frappe.call({
+            method: METHODS + 'get_employee_leave_days',
+            args: { employee: row.employee, from_date: frm.doc.from_date, to_date: frm.doc.to_date }
+        }).then(r => {
+            LEAVE_FIELDS.forEach(field => {
+                frappe.model.set_value(cdt, cdn, field, (r.message || {})[field] || 0);
+            });
         });
     }
 });
@@ -121,46 +120,35 @@ function show_status(frm) {
     if (message) frm.set_intro(message, color);
 }
 
-// Employees holding a submitted Leave Allocation that overlaps the
-// From Date - To Date of this document (any allocation at all when the
-// dates are empty). Empty set when the checkbox is off.
-function get_allocated_employees(frm) {
-    if (!frm.doc.only_non_allocated_employee) {
-        return Promise.resolve(new Set());
-    }
+// Fills the table from the server: active employees with their days for the period.
+// With "Only Non Allocated Employee", employees who already have leave in the period are
+// dropped from the table and not added. Days typed by hand in existing rows are kept,
+// unless the dates changed: then the whole table is rebuilt for the new period.
+const load_active_employees = frappe.utils.debounce(function (frm) {
+    if (frm.doc.docstatus !== 0 || !frm.doc.from_date || !frm.doc.to_date) return;
 
-    const filters = { docstatus: 1 };
-
-    if (frm.doc.to_date) {
-        filters.from_date = ['<=', frm.doc.to_date];
-    }
-
-    if (frm.doc.from_date) {
-        filters.to_date = ['>=', frm.doc.from_date];
-    }
-
-    return frappe.db.get_list('Leave Allocation', {
-        filters: filters,
-        fields: ['employee'],
-        limit: 0
-    }).then(rows => new Set(rows.map(row => row.employee)));
-}
-
-function load_active_employees(frm) {
-
-    Promise.all([
-        frappe.db.get_list('Employee', {
-            filters: {
-                status: 'Active'
-            },
-            fields: ['name', 'employee_name', 'gender'],
-            order_by: 'employee_name asc',
-            limit: 0
-        }),
-        get_allocated_employees(frm)
-    ]).then(([list, allocated]) => {
-
+    frappe.call({
+        method: METHODS + 'get_employees',
+        args: {
+            from_date: frm.doc.from_date,
+            to_date: frm.doc.to_date,
+            only_non_allocated: frm.doc.only_non_allocated_employee ? 1 : 0
+        },
+        freeze: true,
+        freeze_message: __('Loading employees...')
+    }).then(r => {
+        const data = r.message || {};
+        const allocated = new Set(data.allocated || []);
         let changed = false;
+
+        // the period changed: the days in the old rows belong to the old period
+        if (frm.hr_rebuild) {
+            frm.hr_rebuild = false;
+            if ((frm.doc.hr || []).length) {
+                frm.clear_table('hr');
+                changed = true;
+            }
+        }
 
         // remove rows of employees that already have an allocation
         if (allocated.size) {
@@ -180,22 +168,12 @@ function load_active_employees(frm) {
             }
         }
 
-        const existing = new Set(
-            (frm.doc.hr || []).map(row => row.employee)
-        );
+        const existing = new Set((frm.doc.hr || []).map(row => row.employee));
 
-        list.forEach(emp => {
+        (data.rows || []).forEach(row => {
+            if (existing.has(row.employee)) return;
 
-            if (existing.has(emp.name) || allocated.has(emp.name)) return;
-
-            frm.add_child('hr', {
-                employee: emp.name,
-                employee_name: emp.employee_name,
-                ...DEFAULT_LEAVES,
-                // Maternity Leave is for female staff only
-                maternity_leave: emp.gender === 'Male' ? 0 : DEFAULT_LEAVES.maternity_leave
-            });
-
+            frm.add_child('hr', row);
             changed = true;
         });
 
@@ -205,4 +183,4 @@ function load_active_employees(frm) {
             frm.dirty();
         }
     });
-}
+}, 300);

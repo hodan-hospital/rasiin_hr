@@ -1,0 +1,208 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 17:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "default_days_section",
+  "annual_leave",
+  "sick_leave",
+  "column_break_days",
+  "marriage_leave",
+  "maternity_leave",
+  "prorata_section",
+  "prorate_new_joiners",
+  "prorate_basis",
+  "joining_month_cutoff_day",
+  "rounding",
+  "column_break_prorata",
+  "prorate_annual",
+  "prorate_sick",
+  "prorate_marriage",
+  "prorate_maternity",
+  "carry_forward_section",
+  "carry_forward_annual",
+  "column_break_carry",
+  "max_carry_forward_days",
+  "carry_forward_expire_days"
+ ],
+ "fields": [
+  {
+   "fieldname": "default_days_section",
+   "fieldtype": "Section Break",
+   "label": "Leave days for a full year"
+  },
+  {
+   "fieldname": "annual_leave",
+   "fieldtype": "Float",
+   "label": "Annual Leave",
+   "default": "26",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "sick_leave",
+   "fieldtype": "Float",
+   "label": "Sick Leave",
+   "default": "12",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_days",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "marriage_leave",
+   "fieldtype": "Float",
+   "label": "Marriage Leave",
+   "default": "9",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "maternity_leave",
+   "fieldtype": "Float",
+   "label": "Maternity Leave",
+   "default": "26",
+   "non_negative": 1,
+   "description": "Female staff only. Male staff always get 0."
+  },
+  {
+   "fieldname": "prorata_section",
+   "fieldtype": "Section Break",
+   "label": "New joiners (pro-rata)"
+  },
+  {
+   "fieldname": "prorate_new_joiners",
+   "fieldtype": "Check",
+   "label": "Reduce leave for employees who joined during the period",
+   "default": "1",
+   "description": "An employee who joined after the From Date gets a share of the full-year days, for the part of the period they work."
+  },
+  {
+   "fieldname": "prorate_basis",
+   "fieldtype": "Select",
+   "label": "Calculate by",
+   "options": "Months\nDays",
+   "default": "Months",
+   "depends_on": "prorate_new_joiners"
+  },
+  {
+   "fieldname": "joining_month_cutoff_day",
+   "fieldtype": "Int",
+   "label": "Count the joining month if joined on or before day",
+   "default": "15",
+   "depends_on": "eval:doc.prorate_new_joiners && doc.prorate_basis=='Months'",
+   "description": "Joined later in the month: the count starts from the next month."
+  },
+  {
+   "fieldname": "rounding",
+   "fieldtype": "Select",
+   "label": "Round the result to",
+   "options": "Nearest 0.5\nNearest whole day\nNearest 0.25\nNo rounding",
+   "default": "Nearest 0.5",
+   "depends_on": "prorate_new_joiners"
+  },
+  {
+   "fieldname": "column_break_prorata",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "prorate_annual",
+   "fieldtype": "Check",
+   "label": "Apply to Annual Leave",
+   "default": "1",
+   "depends_on": "prorate_new_joiners"
+  },
+  {
+   "fieldname": "prorate_sick",
+   "fieldtype": "Check",
+   "label": "Apply to Sick Leave",
+   "default": "1",
+   "depends_on": "prorate_new_joiners"
+  },
+  {
+   "fieldname": "prorate_marriage",
+   "fieldtype": "Check",
+   "label": "Apply to Marriage Leave",
+   "default": "0",
+   "depends_on": "prorate_new_joiners"
+  },
+  {
+   "fieldname": "prorate_maternity",
+   "fieldtype": "Check",
+   "label": "Apply to Maternity Leave",
+   "default": "0",
+   "depends_on": "prorate_new_joiners"
+  },
+  {
+   "fieldname": "carry_forward_section",
+   "fieldtype": "Section Break",
+   "label": "Carry forward of unused Annual Leave"
+  },
+  {
+   "fieldname": "carry_forward_annual",
+   "fieldtype": "Check",
+   "label": "Carry unused Annual Leave into the new period",
+   "default": "0",
+   "description": "The unused days of the employee's previous Annual Leave allocation are added to the new one."
+  },
+  {
+   "fieldname": "column_break_carry",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "max_carry_forward_days",
+   "fieldtype": "Float",
+   "label": "Maximum days carried forward",
+   "default": "0",
+   "non_negative": 1,
+   "depends_on": "carry_forward_annual",
+   "description": "0 = no limit."
+  },
+  {
+   "fieldname": "carry_forward_expire_days",
+   "fieldtype": "Int",
+   "label": "Carried days expire after (days)",
+   "default": "0",
+   "non_negative": 1,
+   "depends_on": "carry_forward_annual",
+   "description": "0 = they do not expire."
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-29 17:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rasiin Hr",
+ "name": "Hr Assignment Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "share": 1,
+   "write": 1,
+   "role": "System Manager"
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "share": 1,
+   "write": 1,
+   "role": "HR Manager"
+  },
+  {
+   "role": "HR User",
+   "read": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
