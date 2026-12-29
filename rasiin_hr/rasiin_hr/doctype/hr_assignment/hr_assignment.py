@@ -29,10 +29,21 @@ class Hrassignment(Document):
 			frappe.throw(_("To Date must be after From Date"))
 		if not self.allocation_name:
 			self.allocation_name = _("Leave Allocation {0}").format(self.fiscal_year or getdate(self.from_date).year)
+		self.remove_maternity_for_male_staff()
 		self.validate_rows()
 		self.total_employees = len(self.hr)
 		if self.docstatus == 0:
 			self.status = "Draft"
+
+	def remove_maternity_for_male_staff(self):
+		"""Maternity Leave is for female staff only: a male employee's days are set to 0, whatever was entered."""
+		employees = [row.employee for row in self.hr if row.employee and flt(row.maternity_leave)]
+		if not employees:
+			return
+		male = set(frappe.get_all("Employee", filters={"name": ("in", employees), "gender": "Male"}, pluck="name"))
+		for row in self.hr:
+			if row.employee in male:
+				row.maternity_leave = 0
 
 	def validate_rows(self):
 		"""Problems that would stop a leave allocation later are refused here, while the rows can still be edited."""

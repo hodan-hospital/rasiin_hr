@@ -82,6 +82,19 @@ frappe.ui.form.on('Hr assignment', {
     }
 });
 
+// a row added by hand: Maternity Leave is for female staff only
+frappe.ui.form.on('Hr assigment TABLE', {
+    employee(frm, cdt, cdn) {
+        const row = locals[cdt][cdn];
+        if (!row.employee) return;
+
+        frappe.db.get_value('Employee', row.employee, 'gender').then(r => {
+            const gender = r.message && r.message.gender;
+            frappe.model.set_value(cdt, cdn, 'maternity_leave', gender === 'Male' ? 0 : DEFAULT_LEAVES.maternity_leave);
+        });
+    }
+});
+
 function show_status(frm) {
     const doc = frm.doc;
     let message = null;
@@ -140,7 +153,7 @@ function load_active_employees(frm) {
             filters: {
                 status: 'Active'
             },
-            fields: ['name', 'employee_name'],
+            fields: ['name', 'employee_name', 'gender'],
             order_by: 'employee_name asc',
             limit: 0
         }),
@@ -178,7 +191,9 @@ function load_active_employees(frm) {
             frm.add_child('hr', {
                 employee: emp.name,
                 employee_name: emp.employee_name,
-                ...DEFAULT_LEAVES
+                ...DEFAULT_LEAVES,
+                // Maternity Leave is for female staff only
+                maternity_leave: emp.gender === 'Male' ? 0 : DEFAULT_LEAVES.maternity_leave
             });
 
             changed = true;
